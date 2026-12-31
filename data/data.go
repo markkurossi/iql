@@ -30,6 +30,13 @@ var (
 type NewSource func(in []io.ReadCloser, filter string,
 	columns []types.ColumnSelector) (types.Source, error)
 
+// closeInputs also closes any readers left unread after a parse error.
+func closeInputs(input []io.ReadCloser) {
+	for _, in := range input {
+		_ = in.Close()
+	}
+}
+
 // New creates a new data source for the URL.
 func New(urls []string, filter string, columns []types.ColumnSelector) (
 	types.Source, error) {
@@ -64,7 +71,7 @@ func openInput(input string) ([]io.ReadCloser, Format, error) {
 	var resolver Resolver
 
 	u, err := url.Parse(input)
-	if err != nil {
+	if err != nil || filepath.IsAbs(input) {
 		resolver.ResolvePath(input)
 	} else {
 		resolver.ResolvePath(u.Path)
