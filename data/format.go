@@ -22,24 +22,32 @@ const (
 	FormatCSV
 	FormatHTML
 	FormatJSON
+	FormatYAML
 )
 
 var mediatypes = map[string]Format{
-	"text/csv":         FormatCSV,
-	"text/html":        FormatHTML,
-	"application/json": FormatJSON,
+	"text/csv":           FormatCSV,
+	"text/html":          FormatHTML,
+	"application/json":   FormatJSON,
+	"application/yaml":   FormatYAML,
+	"application/x-yaml": FormatYAML,
+	"text/yaml":          FormatYAML,
+	"text/x-yaml":        FormatYAML,
 }
 
 var suffixes = map[string]Format{
 	".csv":  FormatCSV,
 	".html": FormatHTML,
 	".json": FormatJSON,
+	".yaml": FormatYAML,
+	".yml":  FormatYAML,
 }
 
 var formats = map[Format]NewSource{
 	FormatCSV:  NewCSV,
 	FormatHTML: NewHTML,
 	FormatJSON: NewJSON,
+	FormatYAML: NewYAML,
 }
 
 var formatNames = map[Format]string{
@@ -47,6 +55,7 @@ var formatNames = map[Format]string{
 	FormatCSV:     "csv",
 	FormatHTML:    "html",
 	FormatJSON:    "json",
+	FormatYAML:    "yaml",
 }
 
 func (f Format) String() string {

@@ -4,7 +4,7 @@ IQL is an SQL-inspired query language for processing Internet
 resources. The IQL uses common data formats as input tables and allows
 users to run SQL-like queries over the tables. The currently supported
 data formats are comma-separated values (CSV), JavaScript Object
-Notation (JSON), and HTML. The data sources can be retrieved from HTTP
+Notation (JSON), YAML, and HTML. The data sources can be retrieved from HTTP
 and HTTPS URLs, local files, and data URIs.
 
 ## Usage
@@ -285,7 +285,8 @@ source uses the [jsonq](https://github.com/markkurossi/jsonq) package
 for the JSON processing. This means that the filter and column
 selectors are JSONQ selectors which emulate XPath expressions. The
 input document processing is done as follows:
- - the `FILTER` selector selects input rows
+ - the `FILTER` selector selects input rows. Omit it to read a root
+   object as one row or an array of objects as multiple rows.
  - the `SELECT` selectors select columns from input rows
 
 For example, if your input file is as follows:
@@ -347,6 +348,37 @@ from 'ansi.json' FILTER 'colors' AS src;
 │ Bright Cyan         │   0 │   255 │  255 │
 │ Bright White        │ 255 │   255 │  255 │
 └─────────────────────┴─────┴───────┴──────┘
+```
+
+### YAML
+
+YAML uses the same `FILTER` and column selectors as [JSON](#json).
+IQL recognizes files ending in `.yaml` or `.yml` and the
+[`application/yaml` media type](https://www.rfc-editor.org/rfc/rfc9512.html).
+Each document in a stream is queried separately, in input order.
+Use string keys and values that can be represented in JSON. Quote dates
+to preserve their original spelling.
+For a mapping or a sequence of mappings at the top level, omit `FILTER`.
+
+For example, save the following as `colors.yaml`.
+
+```yaml
+colors:
+  - name: red
+    count: 3
+  - name: green
+    count: 2
+---
+colors:
+  - name: blue
+    count: 1
+```
+
+This query returns all three colors.
+
+```sql
+SELECT src.name AS Name, src.count AS Count
+FROM 'colors.yaml' FILTER 'colors' AS src;
 ```
 
 ## System Variables
@@ -651,6 +683,5 @@ FROM (
  - [ ] Aggregate:
    - [ ] Value cache
  - [ ] HTTP resource cache
- - [ ] YAML data format
  - [ ] SQL Server base year for YEAR(0) is 1900
  - [ ] [SQL grammar](https://www.postgresql.org/docs/current/sql-syntax.html)

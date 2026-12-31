@@ -45,60 +45,67 @@ type JSON struct {
 func NewJSON(input []io.ReadCloser, filter string,
 	columns []types.ColumnSelector) (types.Source, error) {
 
+	defer closeInputs(input)
+
+	src := &JSON{columns: columns}
 	for _, in := range input {
-		defer in.Close()
-	}
-
-	var rows []types.Row
-
-	for idx, in := range input {
 		data, err := io.ReadAll(in)
 		if err != nil {
 			return nil, err
 		}
-		var v interface{}
-		err = json.Unmarshal(data, &v)
-		if err != nil {
-			return nil, err
-		}
-		filtered, err := jsonq.Ctx(v).Select(filter).Get()
-		if err != nil {
-			return nil, err
-		}
-		if len(filtered) == 0 {
-			continue
-		}
-
-		if idx == 0 && len(columns) == 0 {
-			// SELECT *
-			switch obj := filtered[0].(type) {
-			case map[string]interface{}:
-				for col := range obj {
-					columns = append(columns, types.ColumnSelector{
-						Name: types.Reference{
-							Column: col,
-						},
-					})
-				}
-				sort.Slice(columns, func(i, j int) bool {
-					return columns[i].Name.Column < columns[j].Name.Column
-				})
-
-			default:
-				return nil, errors.New("json: 'SELECT *' not supported")
-			}
-		}
-
-		rows, err = processJSON(filtered, rows, filter, columns)
-		if err != nil {
+		if err := src.addDocument(data, filter); err != nil {
 			return nil, err
 		}
 	}
+	return src, nil
+}
 
-	return &JSON{
-		columns: columns,
-		rows:    rows,
-	}, nil
+// addDocument appends the selected rows of one JSON or converted YAML document.
+func (src *JSON) addDocument(data []byte, filter string) error {
+	var v interface{}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	// With no FILTER, use the root object or array directly. JSONQ
+	// treats an empty expression as EOF, which ends the IQL program.
+	var err error
+	if filter != "" {
+		v, err = jsonq.Get(v, filter)
+		if err != nil {
+			return fmt.Errorf("filter %q: %w", filter, err)
+		}
+	}
+	filtered, ok := v.([]interface{})
+	if !ok {
+		filtered = []interface{}{v}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+
+	if len(src.columns) == 0 {
+		// SELECT * uses the first non-empty selection.
+		obj, ok := filtered[0].(map[string]interface{})
+		if !ok {
+			return errors.New("json: 'SELECT *' not supported")
+		}
+		if len(obj) == 0 {
+			return errors.New("cannot infer columns from an empty object")
+		}
+		for col := range obj {
+			src.columns = append(src.columns, types.ColumnSelector{
+				Name: types.Reference{
+					Column: col,
+				},
+			})
+		}
+		sort.Slice(src.columns, func(i, j int) bool {
+			return src.columns[i].Name.Column < src.columns[j].Name.Column
+		})
+	}
+
+	src.rows, err = processJSON(filtered, src.rows, filter, src.columns)
+	return err
 }
 
 func processJSON(filtered []interface{}, rows []types.Row, filter string,
